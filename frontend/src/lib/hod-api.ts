@@ -199,8 +199,8 @@ export function createZi(body: {
   department_id: number;
   zone_name?: string;
   contact_number?: string;
-  login_id?: string;
-  password?: string;
+  login_id: string;
+  password: string;
 }) {
   return hodRequest(`/api/v1/hod/zis`, { method: "POST", body: JSON.stringify(body) });
 }
@@ -241,8 +241,8 @@ export function createGi(body: {
   department_id: number;
   zi_id?: number | null;
   contact_number?: string;
-  login_id?: string;
-  password?: string;
+  login_id: string;
+  password: string;
 }) {
   return hodRequest(`/api/v1/hod/gis`, { method: "POST", body: JSON.stringify(body) });
 }

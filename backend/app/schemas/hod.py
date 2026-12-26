@@ -99,8 +99,8 @@ class ZiCreateRequest(BaseModel):
     department_id: int
     zone_name: str = Field(default="", max_length=120)
     contact_number: str | None = Field(default=None, max_length=15)
-    login_id: str | None = Field(default=None, min_length=3, max_length=64)
-    password: str | None = Field(default=None, min_length=10, max_length=1024)
+    login_id: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=10, max_length=1024)
 
 
 class ZiUpdateRequest(BaseModel):
@@ -133,8 +133,8 @@ class GiCreateRequest(BaseModel):
     department_id: int
     zi_id: int | None = None
     contact_number: str | None = Field(default=None, max_length=15)
-    login_id: str | None = Field(default=None, min_length=3, max_length=64)
-    password: str | None = Field(default=None, min_length=10, max_length=1024)
+    login_id: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=10, max_length=1024)
 
 
 class GiUpdateRequest(BaseModel):

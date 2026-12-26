@@ -435,6 +435,11 @@ def create_zi(db: Session, *, actor: User, payload) -> ZI:
     if not dept or dept.status == "archived":
         raise HTTPException(status_code=400, detail="Selected department is invalid or archived.")
     clean_code = _clean_code(payload.zi_code, "ZI code")
+    if not (payload.login_id or "").strip() or not payload.password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Login User ID and Password are required to create a ZI.",
+        )
     user = _create_optional_login(
         db,
         login_id=payload.login_id,
@@ -444,6 +449,11 @@ def create_zi(db: Session, *, actor: User, payload) -> ZI:
         contact_number=payload.contact_number,
         actor=actor,
     )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Login User ID and Password are required to create a ZI.",
+        )
     zi = ZI(
         zi_code=clean_code,
         full_name=payload.full_name.strip(),
@@ -653,6 +663,11 @@ def create_gi(db: Session, *, actor: User, payload) -> GI:
         if not zi or zi.department_id != dept.id:
             raise HTTPException(status_code=400, detail="Selected ZI does not belong to that department.")
     clean_code = _clean_code(payload.gi_code, "GI code")
+    if not (payload.login_id or "").strip() or not payload.password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Login User ID and Password are required to create a GI.",
+        )
     user = _create_optional_login(
         db,
         login_id=payload.login_id,
@@ -662,6 +677,11 @@ def create_gi(db: Session, *, actor: User, payload) -> GI:
         contact_number=payload.contact_number,
         actor=actor,
     )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Login User ID and Password are required to create a GI.",
+        )
     gi = GI(
         gi_code=clean_code,
         full_name=payload.full_name.strip(),
