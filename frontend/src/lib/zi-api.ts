@@ -22,6 +22,7 @@ export interface ZiGiItem {
   gi_code: string;
   full_name: string;
   contact_number?: string | null;
+  login_id?: string | null;
   is_active: boolean;
   assigned_points: string[];
   employee_count: number;
@@ -118,6 +119,25 @@ export const listZiGis = (params?: { search?: string; page?: number; page_size?:
   if (params?.search) qs.set("search", params.search);
   return ziRequest<Paginated<ZiGiItem>>(`/api/v1/zi/gis?${qs.toString()}`);
 };
+
+export const createZiGi = (body: {
+  gi_code: string;
+  full_name: string;
+  contact_number?: string;
+  login_id: string;
+  password: string;
+}) => ziRequest(`/api/v1/zi/gis`, { method: "POST", body: JSON.stringify(body) });
+
+export const updateZiGi = (
+  giId: number,
+  body: {
+    full_name?: string;
+    contact_number?: string;
+    is_active?: boolean;
+    login_id?: string;
+    password?: string;
+  }
+) => ziRequest(`/api/v1/zi/gis/${giId}`, { method: "PATCH", body: JSON.stringify(body) });
 
 export const listZiPoints = (params?: { search?: string; page?: number; page_size?: number }) => {
   const qs = new URLSearchParams({

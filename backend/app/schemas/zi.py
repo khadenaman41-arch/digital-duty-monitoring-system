@@ -30,12 +30,29 @@ class ZiGiItem(BaseModel):
     gi_code: str
     full_name: str
     contact_number: str | None = None
+    login_id: str | None = None
     is_active: bool
     assigned_points: list[str]
     employee_count: int
     present_today: int
     absent_today: int
     half_day_today: int
+
+
+class ZiGiCreateRequest(BaseModel):
+    gi_code: str = Field(..., min_length=2, max_length=32)
+    full_name: str = Field(..., min_length=2, max_length=120)
+    contact_number: str | None = Field(default=None, max_length=15)
+    login_id: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=10, max_length=1024)
+
+
+class ZiGiUpdateRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    contact_number: str | None = Field(default=None, max_length=15)
+    is_active: bool | None = None
+    login_id: str | None = Field(default=None, min_length=3, max_length=64)
+    password: str | None = Field(default=None, min_length=10, max_length=1024)
 
 
 class ZiPointItem(BaseModel):

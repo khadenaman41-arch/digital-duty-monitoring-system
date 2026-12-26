@@ -9,6 +9,7 @@ import math
 import re
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -36,6 +37,7 @@ from app.schemas.zi import (
     ZiSummaryCards,
 )
 from app.services.auth_service import log_activity
+from app.services.hod_service import _clean_code, _create_optional_login, _sync_officer_login
 
 INDIAN_MOBILE_RE = re.compile(r"^(?:\+91)?[6-9]\d{9}$")
 
@@ -123,16 +125,20 @@ def list_zi_gis(
 ) -> PaginatedResponse[ZiGiItem]:
     zi, _ = resolve_caller_zi(db, user)
     day = date.today()
-    base = select(GI).where(GI.zi_id == zi.id)
+    base = (
+        select(GI, User.login_id)
+        .outerjoin(User, User.id == GI.user_id)
+        .where(GI.zi_id == zi.id)
+    )
     if search.strip():
         like = f"%{search.strip()}%"
         base = base.where(or_(GI.gi_code.ilike(like), GI.full_name.ilike(like)))
 
     total = int(db.scalar(select(func.count()).select_from(base.subquery())) or 0)
     safe_page, safe_size, total_pages = _paginate_meta(total, page, page_size)
-    gis = db.scalars(base.order_by(GI.id).offset((safe_page - 1) * safe_size).limit(safe_size)).all()
+    rows = db.execute(base.order_by(GI.id).offset((safe_page - 1) * safe_size).limit(safe_size)).all()
 
-    gi_ids = [g.id for g in gis]
+    gi_ids = [g.id for g, _ in rows]
     pts_by_gi: dict[int, list[str]] = {}
     emp_counts: dict[int, int] = {}
     att_map: dict[tuple[int, str], int] = {}
@@ -165,6 +171,7 @@ def list_zi_gis(
             gi_code=g.gi_code,
             full_name=g.full_name,
             contact_number=g.contact_number,
+            login_id=login_id,
             is_active=g.is_active,
             assigned_points=pts_by_gi.get(g.id, []),
             employee_count=int(emp_counts.get(g.id, 0)),
@@ -172,9 +179,105 @@ def list_zi_gis(
             absent_today=att_map.get((g.id, "absent"), 0),
             half_day_today=att_map.get((g.id, "half_day"), 0),
         )
-        for g in gis
+        for g, login_id in rows
     ]
     return PaginatedResponse(items=items, total=total, page=safe_page, page_size=safe_size, total_pages=total_pages)
+
+
+def create_zi_gi(db: Session, *, user: User, payload) -> GI:
+    """Create a GI strictly scoped to the caller ZI's department and zone with mandatory login."""
+    zi, dept = resolve_caller_zi(db, user)
+    clean_code = _clean_code(payload.gi_code, "GI code")
+    if not (payload.login_id or "").strip() or not payload.password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Login User ID and Password are required to create a GI.",
+        )
+    new_user = _create_optional_login(
+        db,
+        login_id=payload.login_id,
+        password=payload.password,
+        full_name=payload.full_name,
+        role="gi",
+        contact_number=payload.contact_number,
+        actor=user,
+    )
+    if new_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Login User ID and Password are required to create a GI.",
+        )
+    gi = GI(
+        gi_code=clean_code,
+        full_name=payload.full_name.strip(),
+        department_id=dept.id,
+        zi_id=zi.id,
+        contact_number=payload.contact_number.strip() if payload.contact_number else None,
+        user_id=new_user.id,
+        is_active=True,
+    )
+    db.add(gi)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="GI code already exists.") from exc
+    log_activity(
+        db,
+        action="zi_gi_created",
+        user=user,
+        entity_type="gi",
+        entity_id=gi.id,
+        details={"code": clean_code, "zi_id": zi.id},
+    )
+    db.commit()
+    db.refresh(gi)
+    return gi
+
+
+def update_zi_gi(db: Session, *, user: User, gi_id: int, payload) -> GI:
+    """Update a GI owned by the caller ZI, including Login ID / Password updates."""
+    zi, _ = resolve_caller_zi(db, user)
+    gi = db.get(GI, gi_id)
+    if gi is None or gi.zi_id != zi.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to modify this GI.",
+        )
+    if payload.full_name is not None:
+        gi.full_name = payload.full_name.strip()
+    if payload.contact_number is not None:
+        gi.contact_number = payload.contact_number.strip() or None
+    if payload.is_active is not None:
+        gi.is_active = bool(payload.is_active)
+        if gi.user_id:
+            linked = db.get(User, gi.user_id)
+            if linked:
+                linked.is_active = bool(payload.is_active)
+    _sync_officer_login(
+        db,
+        officer=gi,
+        role="gi",
+        login_id=payload.login_id,
+        password=payload.password,
+        actor=user,
+    )
+    if gi.user_id:
+        linked = db.get(User, gi.user_id)
+        if linked:
+            linked.full_name = gi.full_name
+            linked.contact_number = gi.contact_number
+    log_activity(
+        db,
+        action="zi_gi_updated",
+        user=user,
+        entity_type="gi",
+        entity_id=gi.id,
+        details={"is_active": gi.is_active},
+    )
+    db.commit()
+    db.refresh(gi)
+    return gi
 
 
 def list_zi_points(

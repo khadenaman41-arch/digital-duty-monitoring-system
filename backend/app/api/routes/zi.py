@@ -15,7 +15,9 @@ from app.schemas.zi import (
     ZiAttendanceItem,
     ZiEmployeeItem,
     ZiEmployeeUpdateRequest,
+    ZiGiCreateRequest,
     ZiGiItem,
+    ZiGiUpdateRequest,
     ZiOverviewResponse,
     ZiPointItem,
     ZiReportCreateRequest,
@@ -45,6 +47,27 @@ def gis(
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[ZiGiItem]:
     return zi_service.list_zi_gis(db, user=user, search=search, page=page, page_size=page_size)
+
+
+@router.post("/gis", status_code=status.HTTP_201_CREATED)
+def create_gi(
+    payload: ZiGiCreateRequest,
+    user: User = Depends(zi_only),
+    db: Session = Depends(get_db),
+) -> dict:
+    gi = zi_service.create_zi_gi(db, user=user, payload=payload)
+    return {"id": gi.id, "gi_code": gi.gi_code, "full_name": gi.full_name}
+
+
+@router.patch("/gis/{gi_id}")
+def update_gi(
+    gi_id: int,
+    payload: ZiGiUpdateRequest,
+    user: User = Depends(zi_only),
+    db: Session = Depends(get_db),
+) -> dict:
+    gi = zi_service.update_zi_gi(db, user=user, gi_id=gi_id, payload=payload)
+    return {"id": gi.id, "full_name": gi.full_name, "is_active": gi.is_active}
 
 
 @router.get("/points", response_model=PaginatedResponse[ZiPointItem])
