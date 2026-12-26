@@ -465,6 +465,79 @@ def create_zi(db: Session, *, actor: User, payload) -> ZI:
     return zi
 
 
+def _sync_officer_login(
+    db: Session,
+    *,
+    officer: ZI | GI,
+    role: str,
+    login_id: str | None,
+    password: str | None,
+    actor: User,
+) -> None:
+    """Create a missing login account, update login_id, or reset password for an existing ZI/GI."""
+    clean_input_id = (login_id or "").strip() or None
+    has_password = bool(password)
+
+    if officer.user_id is None:
+        if not clean_input_id and not has_password:
+            return
+        new_user = _create_optional_login(
+            db,
+            login_id=clean_input_id,
+            password=password,
+            full_name=officer.full_name,
+            role=role,
+            contact_number=officer.contact_number,
+            actor=actor,
+        )
+        if new_user:
+            new_user.is_active = bool(officer.is_active)
+            officer.user_id = new_user.id
+        return
+
+    linked = db.get(User, officer.user_id)
+    if linked is None:
+        return
+
+    if clean_input_id and clean_input_id != linked.login_id:
+        try:
+            validated_id = validate_login_id(clean_input_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        if db.scalar(select(User.id).where(User.login_id == validated_id, User.id != linked.id)) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"User ID '{validated_id}' already exists.",
+            )
+        old_id = linked.login_id
+        linked.login_id = validated_id
+        log_activity(
+            db,
+            action=f"{role}_login_id_updated",
+            user=actor,
+            entity_type="user",
+            entity_id=linked.id,
+            details={"old_login_id": old_id, "new_login_id": validated_id},
+        )
+
+    if has_password and password is not None:
+        try:
+            validate_password_strength(password)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        linked.password_hash = hash_password(password)
+        linked.failed_login_attempts = 0
+        linked.locked_until = None
+        log_activity(
+            db,
+            action=f"{role}_password_reset",
+            user=actor,
+            entity_type="user",
+            entity_id=linked.id,
+            details={"login_id": linked.login_id},
+        )
+
+
 def update_zi(db: Session, *, actor: User, zi_id: int, payload) -> ZI:
     zi = db.get(ZI, zi_id)
     if not zi:
@@ -481,6 +554,19 @@ def update_zi(db: Session, *, actor: User, zi_id: int, payload) -> ZI:
             linked = db.get(User, zi.user_id)
             if linked:
                 linked.is_active = bool(payload.is_active)
+    _sync_officer_login(
+        db,
+        officer=zi,
+        role="zi",
+        login_id=payload.login_id,
+        password=payload.password,
+        actor=actor,
+    )
+    if zi.user_id:
+        linked = db.get(User, zi.user_id)
+        if linked:
+            linked.full_name = zi.full_name
+            linked.contact_number = zi.contact_number
     log_activity(db, action="zi_updated", user=actor, entity_type="zi", entity_id=zi.id, details={"is_active": zi.is_active})
     db.commit()
     db.refresh(zi)
@@ -616,6 +702,19 @@ def update_gi(db: Session, *, actor: User, gi_id: int, payload) -> GI:
             linked = db.get(User, gi.user_id)
             if linked:
                 linked.is_active = bool(payload.is_active)
+    _sync_officer_login(
+        db,
+        officer=gi,
+        role="gi",
+        login_id=payload.login_id,
+        password=payload.password,
+        actor=actor,
+    )
+    if gi.user_id:
+        linked = db.get(User, gi.user_id)
+        if linked:
+            linked.full_name = gi.full_name
+            linked.contact_number = gi.contact_number
     log_activity(db, action="gi_updated", user=actor, entity_type="gi", entity_id=gi.id, details={"is_active": gi.is_active})
     db.commit()
     db.refresh(gi)

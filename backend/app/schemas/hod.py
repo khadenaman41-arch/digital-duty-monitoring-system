@@ -108,6 +108,8 @@ class ZiUpdateRequest(BaseModel):
     zone_name: str | None = Field(default=None, max_length=120)
     contact_number: str | None = Field(default=None, max_length=15)
     is_active: bool | None = None
+    login_id: str | None = Field(default=None, min_length=3, max_length=64)
+    password: str | None = Field(default=None, min_length=10, max_length=1024)
 
 
 class GiItem(BaseModel):
@@ -140,6 +142,8 @@ class GiUpdateRequest(BaseModel):
     zi_id: int | None = None
     contact_number: str | None = Field(default=None, max_length=15)
     is_active: bool | None = None
+    login_id: str | None = Field(default=None, min_length=3, max_length=64)
+    password: str | None = Field(default=None, min_length=10, max_length=1024)
 
 
 class PointItem(BaseModel):

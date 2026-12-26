@@ -80,6 +80,8 @@ export default function HodZisPage() {
     setFullName(zi.full_name);
     setZoneName(zi.zone_name);
     setContact(zi.contact_number || "");
+    setLoginId(zi.login_id || "");
+    setPassword("");
     setFormError(null);
     setFormOpen(true);
   }
@@ -89,20 +91,48 @@ export default function HodZisPage() {
     setSaving(true);
     setFormError(null);
     try {
+      const cleanLogin = loginId.trim();
+      const hasPw = password.length > 0;
       if (editing) {
-        await updateZi(editing.id, { full_name: fullName.trim(), zone_name: zoneName.trim(), contact_number: contact.trim() });
-        notify({ tone: "success", title: "ZI updated" });
+        if (!editing.login_id && Boolean(cleanLogin) !== hasPw) {
+          setFormError("Provide both Login User ID and Password to enable login, or leave both blank.");
+          setSaving(false);
+          return;
+        }
+        await updateZi(editing.id, {
+          full_name: fullName.trim(),
+          zone_name: zoneName.trim(),
+          contact_number: contact.trim(),
+          login_id: cleanLogin && cleanLogin !== (editing.login_id || "") ? cleanLogin : undefined,
+          password: hasPw ? password : undefined,
+        });
+        notify({
+          tone: "success",
+          title: hasPw
+            ? editing.login_id
+              ? "ZI updated & password reset"
+              : "ZI login account created"
+            : "ZI updated",
+        });
       } else {
+        if (Boolean(cleanLogin) !== hasPw) {
+          setFormError("Provide both Login User ID and Password to enable login, or leave both blank.");
+          setSaving(false);
+          return;
+        }
         await createZi({
           zi_code: ziCode.trim(),
           full_name: fullName.trim(),
           department_id: Number(deptId),
           zone_name: zoneName.trim(),
           contact_number: contact.trim() || undefined,
-          login_id: loginId.trim() || undefined,
-          password: password || undefined,
+          login_id: cleanLogin || undefined,
+          password: hasPw ? password : undefined,
         });
-        notify({ tone: "success", title: "ZI created" });
+        notify({
+          tone: "success",
+          title: cleanLogin ? "ZI & login account created" : "ZI created",
+        });
       }
       setFormOpen(false);
       await load();
@@ -144,7 +174,7 @@ export default function HodZisPage() {
   ];
 
   return (
-    <HodPortalShell title="Zonal In-charges (ZIs)" subtitle="Create, edit, and manage ZI profiles and optional login accounts">
+    <HodPortalShell title="Zonal In-charges (ZIs)" subtitle="Create, edit, and manage ZI profiles, Login IDs, and passwords">
       <div className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search ZI code, name, zone..." />
@@ -184,13 +214,51 @@ export default function HodZisPage() {
             <label className="mb-1 block text-xs font-medium text-slate-700">Contact Number (optional)</label>
             <input value={contact} onChange={(e) => setContact(e.target.value)} className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          {!editing && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3">
-              <p className="text-xs font-medium text-slate-700">Optional Login Account (fill both to enable login)</p>
-              <input value={loginId} onChange={(e) => setLoginId(e.target.value)} placeholder="Login User ID (optional)" className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-              <PasswordInput id="zi_pw" name="zi_password" value={password} onChange={setPassword} required={Boolean(loginId)} autoComplete="new-password" placeholder="Min 10 chars (A-Z, a-z, 0-9)" />
+          <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 dark:border-sky-800 dark:bg-sky-950/30">
+            <div>
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                {!editing
+                  ? "ZI Login Account (ID & Password)"
+                  : editing.login_id
+                    ? "Login Account & Password Reset"
+                    : "Create ZI Login Account (Not linked yet)"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                {!editing || !editing.login_id
+                  ? "Fill both Login User ID and Password to let this ZI sign in to the ZI Portal."
+                  : "Update the User ID or enter a new password below to reset ZI login access."}
+              </p>
             </div>
-          )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="zi_login_id" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Login User ID
+                </label>
+                <input
+                  id="zi_login_id"
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  placeholder="e.g. zi_zone1"
+                  autoComplete="off"
+                  className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-xs outline-none focus:border-[#0f2544] focus:ring-2 focus:ring-[#0f2544]/15"
+                />
+              </div>
+              <div>
+                <label htmlFor="zi_pw" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {editing?.login_id ? "New Password (optional)" : "Password"}
+                </label>
+                <PasswordInput
+                  id="zi_pw"
+                  name="zi_password"
+                  value={password}
+                  onChange={setPassword}
+                  required={!editing?.login_id && Boolean(loginId.trim())}
+                  autoComplete="new-password"
+                  placeholder="Min 10 chars (A-Z, a-z, 0-9)"
+                />
+              </div>
+            </div>
+          </div>
           {formError && <AlertBanner tone="error" message={formError} />}
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="secondary" onClick={() => setFormOpen(false)}>Cancel</Button>

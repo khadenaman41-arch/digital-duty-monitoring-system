@@ -207,7 +207,14 @@ export function createZi(body: {
 
 export function updateZi(
   id: number,
-  body: { full_name?: string; zone_name?: string; contact_number?: string; is_active?: boolean }
+  body: {
+    full_name?: string;
+    zone_name?: string;
+    contact_number?: string;
+    is_active?: boolean;
+    login_id?: string;
+    password?: string;
+  }
 ) {
   return hodRequest(`/api/v1/hod/zis/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 }
@@ -242,7 +249,14 @@ export function createGi(body: {
 
 export function updateGi(
   id: number,
-  body: { full_name?: string; zi_id?: number | null; contact_number?: string; is_active?: boolean }
+  body: {
+    full_name?: string;
+    zi_id?: number | null;
+    contact_number?: string;
+    is_active?: boolean;
+    login_id?: string;
+    password?: string;
+  }
 ) {
   return hodRequest(`/api/v1/hod/gis/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 }
