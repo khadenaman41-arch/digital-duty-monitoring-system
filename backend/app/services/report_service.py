@@ -18,6 +18,7 @@ from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.routes.settings import load_branding
 from app.models import (
     Attendance,
     Department,
@@ -179,7 +180,8 @@ def generate_xlsx_bytes(preview: AttendanceReportPreview) -> bytes:
     header_fill = PatternFill(start_color="0F2544", end_color="0F2544", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
 
-    ws.append(["NEXORA Attendance Report", f"Period: {preview.start_date} to {preview.end_date}"])
+    project_name = load_branding().project_name
+    ws.append([f"{project_name} Attendance Report", f"Period: {preview.start_date} to {preview.end_date}"])
     ws["A1"].font = Font(bold=True, size=13, color="0F2544")
     ws.append(
         [
@@ -288,8 +290,9 @@ def generate_pdf_bytes(preview: AttendanceReportPreview) -> bytes:
         f"Present: {preview.stats.present} | Absent: {preview.stats.absent} | "
         f"Half Day: {preview.stats.half_day} | Attendance: {preview.stats.attendance_percentage}%"
     )
+    project_name = load_branding().project_name
     story = [
-        Paragraph("NEXORA Attendance Report", styles["Title"]),
+        Paragraph(f"{escape(project_name)} Attendance Report", styles["Title"]),
         Spacer(1, 0.06 * inch),
         Paragraph(escape(subtitle), styles["BodyText"]),
         Spacer(1, 0.14 * inch),

@@ -1,11 +1,13 @@
 """Role-scoped Attendance Reports preview + real PDF/XLSX download endpoints (Part 11)."""
 
 from datetime import date
+import re
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
+from app.api.routes.settings import load_branding
 from app.db.session import get_db
 from app.models import User
 from app.schemas.reports import AttendanceReportPreview, ReportPeriod
@@ -61,7 +63,8 @@ def export_xlsx(
     )
     content = report_service.generate_xlsx_bytes(preview)
     report_service.record_report_download(db, user=user, preview=preview, file_format="xlsx")
-    filename = f"nexora_attendance_{preview.start_date}_{preview.end_date}.xlsx"
+    slug = re.sub(r"[^a-z0-9]+", "_", load_branding().project_name.lower()).strip("_") or "ddms"
+    filename = f"{slug}_attendance_{preview.start_date}_{preview.end_date}.xlsx"
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -88,7 +91,8 @@ def export_pdf(
     )
     content = report_service.generate_pdf_bytes(preview)
     report_service.record_report_download(db, user=user, preview=preview, file_format="pdf")
-    filename = f"nexora_attendance_{preview.start_date}_{preview.end_date}.pdf"
+    slug = re.sub(r"[^a-z0-9]+", "_", load_branding().project_name.lower()).strip("_") or "ddms"
+    filename = f"{slug}_attendance_{preview.start_date}_{preview.end_date}.pdf"
     return Response(
         content=content,
         media_type="application/pdf",

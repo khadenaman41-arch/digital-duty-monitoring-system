@@ -1,4 +1,4 @@
-/* NEXORA Service Worker (Part 16)
+/* Digital Duty Monitoring System Service Worker
  *
  * SECURITY RULE:
  *   - Authenticated API calls (/api/v1/*) are ALWAYS network-only and NEVER cached,

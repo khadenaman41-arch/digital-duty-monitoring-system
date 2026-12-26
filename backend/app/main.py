@@ -1,4 +1,4 @@
-"""NEXORA FastAPI application entry point."""
+"""Digital Duty Monitoring System FastAPI application entry point."""
 
 from contextlib import asynccontextmanager
 import logging
@@ -33,9 +33,9 @@ settings = get_settings()
 async def lifespan(_app: FastAPI):
     db_check = check_database_connection()
     if db_check["connected"]:
-        logger.info("NEXORA database ready (%s)", db_check["dialect"])
+        logger.info("Digital Duty Monitoring System database ready (%s)", db_check["dialect"])
     else:
-        logger.error("NEXORA database check failed (%s)", db_check.get("error_type"))
+        logger.error("Digital Duty Monitoring System database check failed (%s)", db_check.get("error_type"))
     yield
     engine.dispose()
 

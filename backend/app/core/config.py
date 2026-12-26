@@ -1,4 +1,4 @@
-"""Environment-driven settings for NEXORA API using Pydantic Settings."""
+"""Environment-driven settings for Digital Duty Monitoring System API using Pydantic Settings."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -17,7 +17,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_name: str = "NEXORA API"
+    app_name: str = "Digital Duty Monitoring System API"
     app_version: str = "0.1.0"
     environment: str = "development"
     debug: bool = False
