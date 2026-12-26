@@ -6,7 +6,7 @@
  *   - Only static app shell assets are cached for fast/offline loading.
  */
 
-const CACHE_NAME = "nexora-shell-v1";
+const CACHE_NAME = "ddms-shell-v2";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icons/icon-192.png",

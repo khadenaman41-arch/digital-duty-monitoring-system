@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { PasswordInput } from "@/components/password-input";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { fetchCurrentUser, fetchSetupStatus, loginWithCredentials } from "@/lib/api";
 
@@ -140,7 +141,11 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <p className="mt-5 text-center text-xs text-slate-500">
+        <div className="mt-4 flex justify-center">
+          <InstallAppButton />
+        </div>
+
+        <p className="mt-4 text-center text-xs text-slate-500">
           Need assistance with your password? Contact your HOD.{" "}
           <Link href="/status" className="font-medium text-[#0f2544] hover:underline">
             System status

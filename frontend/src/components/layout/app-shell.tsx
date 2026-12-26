@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useAppPreferences } from "@/components/providers/app-preferences";
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { OnlineStatusBadge } from "@/components/pwa/online-status-badge";
 import { ProjectBrandingModal } from "@/components/settings/project-branding-modal";
 import { Badge } from "@/components/ui/primitives";
@@ -156,6 +157,7 @@ export function AppShell({
           </p>
           <ThemeToggle variant="onDark" fullWidth />
         </div>
+        <InstallAppButton variant="onDark" fullWidth />
         <div className="rounded-lg bg-white/5 px-3 py-2.5">
           <p className="truncate text-xs font-semibold text-white">{user.full_name}</p>
           <p className="mt-0.5 truncate font-mono text-[11px] text-slate-300">
