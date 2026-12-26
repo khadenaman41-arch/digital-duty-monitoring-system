@@ -1,0 +1,52 @@
+# Environments
+.env
+.env.*
+!.env.example
+!.env.production.example
+!frontend/.env.example
+!frontend/.env.production.example
+!backend/.env.example
+!backend/.env.production.example
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# Local database & backups
+database/*.db
+database/*.db-*
+database/*.sqlite
+database/*.sqlite3
+backups/*
+!backups/.gitkeep
+
+# Private storage (biometric data & generated reports)
+storage/face_samples/*
+!storage/face_samples/.gitkeep
+storage/reports/*
+!storage/reports/.gitkeep
+
+# Keys & models
+*.key
+*.pem
+*.onnx
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/settings.json
