@@ -122,7 +122,7 @@ class Attendance(Base, TimestampMixin):
             name="ck_attendance_status",
         ),
         CheckConstraint(
-            "status = 'absent' OR face_verified = 1 OR face_verified = true",
+            "status = 'absent' OR face_verified = true",
             name="ck_attendance_face_required_for_present",
         ),
         Index("ix_attendance_date_status", "attendance_date", "status"),

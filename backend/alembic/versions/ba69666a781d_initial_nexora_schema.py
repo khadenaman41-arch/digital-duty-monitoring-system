@@ -275,7 +275,7 @@ def upgrade() -> None:
     sa.Column('idempotency_key', sa.String(length=128), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
-    sa.CheckConstraint("status = 'absent' OR face_verified = 1 OR face_verified = true", name='ck_attendance_face_required_for_present'),
+    sa.CheckConstraint("status = 'absent' OR face_verified = true", name='ck_attendance_face_required_for_present'),
     sa.CheckConstraint("status IN ('present', 'absent', 'half_day')", name='ck_attendance_status'),
     sa.ForeignKeyConstraint(['department_id'], ['departments.id'], ondelete='RESTRICT'),
     sa.ForeignKeyConstraint(['employee_id'], ['employees.id'], ondelete='RESTRICT'),
