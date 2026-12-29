@@ -6,6 +6,7 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  Database,
   MapPin,
   Shield,
   UserCog,
@@ -18,20 +19,54 @@ import { useAppPreferences } from "@/components/providers/app-preferences";
 import { AlertBanner, PageLoader } from "@/components/ui/feedback";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { Badge, Button } from "@/components/ui/primitives";
-import { getHodOverview, type HodOverviewResponse } from "@/lib/hod-api";
+import { useToast } from "@/components/ui/toast";
+import { getHodOverview, seedTestData, type HodOverviewResponse } from "@/lib/hod-api";
 
 export default function HodDashboardPage() {
   const { branding } = useAppPreferences();
+  const { notify } = useToast();
   const [data, setData] = useState<HodOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
+
+  async function loadOverview() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getHodOverview();
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load overview.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    getHodOverview()
-      .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load overview."))
-      .finally(() => setLoading(false));
+    void loadOverview();
   }, []);
+
+  async function handleSeedDemo() {
+    setSeeding(true);
+    try {
+      const res = await seedTestData();
+      notify({
+        tone: "success",
+        title: "Test data loaded!",
+        description: `Created ${res.counts.zis} ZIs, ${res.counts.gis} GIs, ${res.counts.points} Indore map points, ${res.counts.employees} employees & ${res.counts.attendance} attendance rows.`,
+      });
+      await loadOverview();
+    } catch (err) {
+      notify({
+        tone: "error",
+        title: "Could not load test data",
+        description: err instanceof Error ? err.message : "",
+      });
+    } finally {
+      setSeeding(false);
+    }
+  }
 
   return (
     <HodPortalShell title="HOD Dashboard" subtitle="Department Overview & Authority Controls">
@@ -56,10 +91,20 @@ export default function HodDashboardPage() {
             </div>
 
             {data.departments.length === 0 ? (
-              <AlertBanner
-                tone="info"
-                message="No active departments configured yet. Open Departments to create one."
-              />
+              <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-sky-200 bg-sky-50 p-5 sm:flex-row sm:items-center dark:border-sky-800 dark:bg-sky-950/40">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Database is empty — ready for setup or test data
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    Load 1 Traffic Department, 6 ZIs, 11 Indore map points (with Street View coords), 11 GIs, 22 employees, 7 days of sample attendance &amp; 2 alerts in one click.
+                  </p>
+                </div>
+                <Button onClick={() => void handleSeedDemo()} loading={seeding} className="shrink-0">
+                  <Database className="h-4 w-4" aria-hidden="true" />
+                  Load Indore Test Data
+                </Button>
+              </div>
             ) : (
               <div className="grid gap-4 lg:grid-cols-2">
                 {data.departments.map((dept) => (

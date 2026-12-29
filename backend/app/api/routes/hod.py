@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
+from app.db.seed_demo import seed_demo_dataset
 from app.db.session import get_db
 from app.models import User
 from app.schemas.auth import MessageResponse
@@ -241,3 +242,13 @@ def list_attendance(
         page=page,
         page_size=page_size,
     )
+
+
+@router.post("/seed-test-data", status_code=status.HTTP_201_CREATED)
+def seed_test_data(
+    user: User = Depends(hod_only),
+    db: Session = Depends(get_db),
+) -> dict:
+    """One-click synthetic Indore test data loader for an empty database (HOD-only)."""
+    counts = seed_demo_dataset(db, actor=user)
+    return {"message": "Sample Indore test data loaded successfully.", "counts": counts}

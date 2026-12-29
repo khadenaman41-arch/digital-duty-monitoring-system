@@ -335,3 +335,10 @@ export function listAttendanceOverview(params?: {
   qs.set("page_size", String(params?.page_size ?? 15));
   return hodRequest<Paginated<AttendanceSummaryItem>>(`/api/v1/hod/attendance?${qs.toString()}`);
 }
+
+export function seedTestData() {
+  return hodRequest<{ message: string; counts: Record<string, number> }>(
+    `/api/v1/hod/seed-test-data`,
+    { method: "POST" }
+  );
+}
