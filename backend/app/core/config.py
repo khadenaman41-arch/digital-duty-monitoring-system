@@ -80,8 +80,12 @@ class Settings(BaseSettings):
 
     @property
     def resolved_database_url(self) -> str:
-        """Resolve relative SQLite paths reliably against NEXORA/backend."""
+        """Resolve relative SQLite paths and normalize Render/cloud postgres URLs to psycopg v3."""
         url = self.database_url.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
         if url.startswith("sqlite:///"):
             raw_path = url[len("sqlite:///") :]
             if raw_path and raw_path != ":memory:" and not Path(raw_path).is_absolute():

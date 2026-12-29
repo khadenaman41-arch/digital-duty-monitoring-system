@@ -1,0 +1,55 @@
+# Render Blueprint for Digital Duty Monitoring System (Backend + Managed PostgreSQL)
+# Deploy from GitHub: https://dashboard.render.com/select-repo?type=blueprint
+
+databases:
+  - name: ddms-postgres
+    plan: free
+    databaseName: ddms
+    user: ddms_user
+
+services:
+  - type: web
+    name: ddms-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: APP_NAME
+        value: Digital Duty Monitoring System API
+      - key: APP_VERSION
+        value: 1.0.0
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: AUTH_COOKIE_NAME
+        value: nexora_access_token
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: LOGIN_MAX_ATTEMPTS
+        value: "5"
+      - key: LOGIN_LOCKOUT_MINUTES
+        value: "5"
+      - key: FACE_MATCH_THRESHOLD
+        value: "0.363"
+      - key: FACE_MATCH_MARGIN
+        value: "0.05"
+      - key: MODEL_DIR
+        value: /app/models
+      - key: STORAGE_DIR
+        value: /app/storage
+      - key: BACKUP_DIR
+        value: /app/backups
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ddms-postgres
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: BIOMETRIC_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

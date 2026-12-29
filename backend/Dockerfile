@@ -17,8 +17,10 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
-# Run as non-root user
-RUN useradd -m nexora && chown -R nexora:nexora /app
+# Run as non-root user and prepare writable runtime directories
+RUN useradd -m nexora \
+    && mkdir -p /app/storage/face_samples /app/storage/reports /app/backups /app/models \
+    && chown -R nexora:nexora /app
 USER nexora
 
 EXPOSE 8000
