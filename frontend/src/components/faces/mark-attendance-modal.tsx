@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, RotateCcw, ScanFace } from "lucide-react";
+import { CheckCircle2, Loader2, RotateCcw, ScanFace, SwitchCamera } from "lucide-react";
 import { AlertBanner } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/modal";
 import { Badge, Button } from "@/components/ui/primitives";
@@ -16,7 +16,19 @@ import {
 } from "@/lib/faces-api";
 import { enqueueOfflineAttendance, generateIdempotencyKey } from "@/lib/offline-db";
 
-const FRAME_INTERVAL_MS = 260;
+const FRAME_INTERVAL_MS = 200;
+const MAX_FRAME_WIDTH = 480;
+const JPEG_QUALITY = 0.65;
+
+function vibrate(pattern: number | number[]) {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore unsupported devices
+  }
+}
 
 export function MarkAttendanceModal({
   employeePk,
@@ -37,11 +49,14 @@ export function MarkAttendanceModal({
   const streamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const sendTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const offlineTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const inFlightRef = useRef(false);
   const cancelledRef = useRef(false);
   const targetStatusRef = useRef<"present" | "half_day">("present");
+  const facingModeRef = useRef<"user" | "environment">("user");
 
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [targetStatus, setTargetStatus] = useState<"present" | "half_day">("present");
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState(false);
@@ -69,6 +84,10 @@ export function MarkAttendanceModal({
   const stopSession = useCallback(() => {
     cancelledRef.current = true;
     inFlightRef.current = false;
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     if (sendTimerRef.current) {
       clearInterval(sendTimerRef.current);
       sendTimerRef.current = null;
@@ -91,20 +110,23 @@ export function MarkAttendanceModal({
     setScanning(false);
   }, []);
 
-  const drawMirroredFrame = useCallback((): HTMLCanvasElement | null => {
+  const drawFrame = useCallback((): HTMLCanvasElement | null => {
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return null;
     if (!canvasRef.current) {
       canvasRef.current = document.createElement("canvas");
     }
     const canvas = canvasRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const scale = video.videoWidth > MAX_FRAME_WIDTH ? MAX_FRAME_WIDTH / video.videoWidth : 1;
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.save();
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
+    if (facingModeRef.current === "user") {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     ctx.restore();
     return canvas;
@@ -115,7 +137,7 @@ export function MarkAttendanceModal({
     if (!ws || ws.readyState !== WebSocket.OPEN || inFlightRef.current || cancelledRef.current) {
       return;
     }
-    const canvas = drawMirroredFrame();
+    const canvas = drawFrame();
     if (!canvas) return;
     inFlightRef.current = true;
     canvas.toBlob(
@@ -131,9 +153,9 @@ export function MarkAttendanceModal({
         }
       },
       "image/jpeg",
-      0.85
+      JPEG_QUALITY
     );
-  }, [drawMirroredFrame]);
+  }, [drawFrame]);
 
   const runOfflineQueueCapture = useCallback(async () => {
     if (!employeePk) return;
@@ -144,23 +166,25 @@ export function MarkAttendanceModal({
 
     const collected: string[] = [];
     const captureDataUrl = () => {
-      const c = drawMirroredFrame();
-      return c ? c.toDataURL("image/jpeg", 0.88) : null;
+      const c = drawFrame();
+      return c ? c.toDataURL("image/jpeg", 0.78) : null;
     };
 
     const t1 = setTimeout(() => {
       if (cancelledRef.current) return;
       const f1 = captureDataUrl();
       if (f1) collected.push(f1);
+      vibrate(25);
       setMessage("Offline mode — turn your head slightly left or right (2/3)");
-    }, 950);
+    }, 900);
 
     const t2 = setTimeout(() => {
       if (cancelledRef.current) return;
       const f2 = captureDataUrl();
       if (f2) collected.push(f2);
+      vibrate(25);
       setMessage("Offline mode — look straight back at the camera (3/3)");
-    }, 2400);
+    }, 2200);
 
     const t3 = setTimeout(async () => {
       if (cancelledRef.current) return;
@@ -200,6 +224,7 @@ export function MarkAttendanceModal({
           last_message: "Pending server-side face verification on reconnect (NOT verified yet).",
           queued_at: now.toISOString(),
         });
+        vibrate([60, 40, 80]);
         notify({
           tone: "info",
           title: "Queued for server verification",
@@ -212,135 +237,161 @@ export function MarkAttendanceModal({
         setError("Device is offline and no GI session is cached. Reconnect and try again.");
         stopSession();
       }
-    }, 3900);
+    }, 3600);
 
     offlineTimersRef.current = [t1, t2, t3];
-  }, [drawMirroredFrame, employeeCode, employeeName, employeePk, notify, onClose, stopSession]);
+  }, [drawFrame, employeeCode, employeeName, employeePk, notify, onClose, stopSession]);
 
-  const startLiveScan = useCallback(async () => {
-    if (!employeePk) return;
-    stopSession();
-    cancelledRef.current = false;
-    setError(null);
-    setDone(false);
-    setOfflineMode(false);
-    setBox(null);
-    setVotes(0);
-    setScore(null);
-    setDirection(null);
-    setLiveState("info");
-    setPhase("starting");
-    setMessage("Opening camera and connecting live verifier...");
-    setScanning(true);
+  const startLiveScan = useCallback(
+    async (overrideFacing?: "user" | "environment") => {
+      if (!employeePk) return;
+      const desiredFacing = overrideFacing ?? facingModeRef.current;
+      facingModeRef.current = desiredFacing;
+      setFacingMode(desiredFacing);
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-      if (cancelledRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      stopSession();
+      cancelledRef.current = false;
+      setError(null);
+      setDone(false);
+      setOfflineMode(false);
+      setBox(null);
+      setVotes(0);
+      setScore(null);
+      setDirection(null);
+      setLiveState("info");
+      setPhase("starting");
+      setMessage("Opening camera and connecting live verifier...");
+      setScanning(true);
+
+      // Warm up backend immediately if asleep
+      if (navigator.onLine) {
+        fetch("/api/v1/health", { cache: "no-store" }).catch(() => {});
       }
 
-      if (!navigator.onLine) {
-        await runOfflineQueueCapture();
-        return;
-      }
-
-      const ticket = await createAttendanceLiveTicket({
-        employee_pk: employeePk,
-        status: targetStatusRef.current,
-      });
-      if (cancelledRef.current) return;
-      setDirection(ticket.challenge_direction);
-
-      const ws = new WebSocket(buildFaceWsUrl(ticket.ws_path, ticket.ticket));
-      wsRef.current = ws;
-
-      ws.onopen = () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: desiredFacing, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
         if (cancelledRef.current) {
-          ws.close();
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        setMessage("Look straight at the camera.");
-        sendTimerRef.current = setInterval(sendCurrentFrame, FRAME_INTERVAL_MS);
-      };
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
 
-      ws.onmessage = (event) => {
-        inFlightRef.current = false;
-        let data: LiveAttendanceMessage;
-        try {
-          data = JSON.parse(event.data) as LiveAttendanceMessage;
-        } catch {
+        if (!navigator.onLine) {
+          await runOfflineQueueCapture();
           return;
         }
-        setLiveState(data.state);
-        setBox(data.box ?? null);
-        if (data.phase) setPhase(data.phase);
-        if (typeof data.match_votes === "number") setVotes(data.match_votes);
-        if (typeof data.required_votes === "number") setRequiredVotes(data.required_votes);
-        if (data.similarity_score !== undefined) setScore(data.similarity_score);
-        if (data.challenge_direction) setDirection(data.challenge_direction);
-        if (data.message) setMessage(data.message);
 
-        if (data.done) {
-          if (data.state === "ok") {
-            setDone(true);
-            notify({
-              tone: "success",
-              title: "Attendance marked automatically",
-              description: `${data.message || "Verified!"} ${
-                data.similarity_score !== null && data.similarity_score !== undefined
-                  ? `(Score: ${data.similarity_score})`
-                  : ""
-              }`,
-            });
-            stopSession();
-            onMarked();
-            onClose();
-          } else {
-            setError(data.error || data.message || "Face verification failed.");
-            setLiveState("error");
-            stopSession();
-          }
-        }
-      };
-
-      ws.onerror = () => {
+        const ticket = await createAttendanceLiveTicket({
+          employee_pk: employeePk,
+          status: targetStatusRef.current,
+        });
         if (cancelledRef.current) return;
-        setError("Live face server connection failed. Make sure the backend is running.");
-        setLiveState("error");
-        stopSession();
-      };
+        setDirection(ticket.challenge_direction);
 
-      ws.onclose = () => {
-        inFlightRef.current = false;
-        if (sendTimerRef.current) {
-          clearInterval(sendTimerRef.current);
-          sendTimerRef.current = null;
-        }
+        const ws = new WebSocket(buildFaceWsUrl(ticket.ws_path, ticket.ticket));
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          if (cancelledRef.current) {
+            ws.close();
+            return;
+          }
+          setMessage("Fit your face inside the oval.");
+          sendTimerRef.current = setInterval(sendCurrentFrame, FRAME_INTERVAL_MS);
+        };
+
+        ws.onmessage = (event) => {
+          inFlightRef.current = false;
+          let data: LiveAttendanceMessage;
+          try {
+            data = JSON.parse(event.data) as LiveAttendanceMessage;
+          } catch {
+            return;
+          }
+          setLiveState(data.state);
+          setBox(data.box ?? null);
+          if (data.phase) setPhase(data.phase);
+          if (typeof data.match_votes === "number") setVotes(data.match_votes);
+          if (typeof data.required_votes === "number") setRequiredVotes(data.required_votes);
+          if (data.similarity_score !== undefined) setScore(data.similarity_score);
+          if (data.challenge_direction) setDirection(data.challenge_direction);
+          if (data.message) setMessage(data.message);
+
+          if (data.done) {
+            if (data.state === "ok") {
+              setDone(true);
+              vibrate([60, 40, 100]);
+              notify({
+                tone: "success",
+                title: "Attendance marked automatically",
+                description: `${data.message || "Verified!"} ${
+                  data.similarity_score !== null && data.similarity_score !== undefined
+                    ? `(Score: ${data.similarity_score})`
+                    : ""
+                }`,
+              });
+              if (sendTimerRef.current) {
+                clearInterval(sendTimerRef.current);
+                sendTimerRef.current = null;
+              }
+              if (wsRef.current) {
+                try {
+                  wsRef.current.close();
+                } catch {}
+                wsRef.current = null;
+              }
+              setScanning(false);
+              onMarked();
+              closeTimerRef.current = setTimeout(() => {
+                stopSession();
+                onClose();
+              }, 650);
+            } else {
+              setError(data.error || data.message || "Face verification failed.");
+              setLiveState("error");
+              stopSession();
+            }
+          }
+        };
+
+        ws.onerror = () => {
+          if (cancelledRef.current) return;
+          setError("Live face server connection failed. Please retry in a few seconds.");
+          setLiveState("error");
+          stopSession();
+        };
+
+        ws.onclose = () => {
+          inFlightRef.current = false;
+          if (sendTimerRef.current) {
+            clearInterval(sendTimerRef.current);
+            sendTimerRef.current = null;
+          }
+          if (!cancelledRef.current) {
+            setScanning(false);
+          }
+        };
+      } catch (err) {
         if (!cancelledRef.current) {
-          setScanning(false);
+          setLiveState("error");
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Camera access denied or unavailable. Allow permission and retry."
+          );
+          stopSession();
         }
-      };
-    } catch (err) {
-      if (!cancelledRef.current) {
-        setLiveState("error");
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Camera access denied or unavailable. Allow permission and retry."
-        );
-        stopSession();
       }
-    }
-  }, [employeePk, notify, onClose, onMarked, runOfflineQueueCapture, sendCurrentFrame, stopSession]);
+    },
+    [employeePk, notify, onClose, onMarked, runOfflineQueueCapture, sendCurrentFrame, stopSession]
+  );
 
   useEffect(() => {
     if (employeePk) {
@@ -360,6 +411,11 @@ export function MarkAttendanceModal({
     }
     return () => stopSession();
   }, [employeePk, startLiveScan, stopSession]);
+
+  function handleFlipCamera() {
+    const next: "user" | "environment" = facingMode === "user" ? "environment" : "user";
+    void startLiveScan(next);
+  }
 
   const progressPct =
     done
@@ -390,7 +446,7 @@ export function MarkAttendanceModal({
       description={
         offlineMode
           ? "Offline queue mode: frames will be verified server-side when back online."
-          : "Real-time WebSocket verification: live face tracking, randomized head-turn liveness, duplicate blocking, and 3/5 frame confirmation."
+          : "Phone Face-ID style verification: fast compressed scan, randomized head-turn liveness, and 3/5 match confirmation."
       }
       onClose={() => {
         stopSession();
@@ -411,9 +467,7 @@ export function MarkAttendanceModal({
             <span>{message}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            {direction && !done && (
-              <Badge tone="navy">Turn {direction.toUpperCase()}</Badge>
-            )}
+            {direction && !done && <Badge tone="navy">Turn {direction.toUpperCase()}</Badge>}
             <Badge
               tone={
                 done || liveState === "ok"
@@ -430,25 +484,21 @@ export function MarkAttendanceModal({
           </div>
         </div>
 
-        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-          <div
-            className="h-full rounded-full bg-[#0f2544] transition-all duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-inner">
           <video
             ref={videoRef}
             playsInline
             muted
-            className="aspect-video w-full -scale-x-100 object-cover"
+            className={`aspect-video w-full object-cover ${facingMode === "user" ? "-scale-x-100" : ""}`}
           />
           <LiveFaceOverlay
             box={box}
             state={liveState}
             label={scanning ? boxLabel : undefined}
             mirrored={false}
+            progressPct={progressPct}
+            done={done}
+            direction={phase === "turn" ? direction : null}
           />
         </div>
 
@@ -475,7 +525,11 @@ export function MarkAttendanceModal({
             </label>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={handleFlipCamera} disabled={done}>
+              <SwitchCamera className="h-4 w-4" aria-hidden="true" />
+              {facingMode === "user" ? "Back Camera" : "Front Camera"}
+            </Button>
             {!scanning && !done && (
               <Button onClick={() => void startLiveScan()}>
                 <RotateCcw className="h-4 w-4" aria-hidden="true" /> Retry Live Scan

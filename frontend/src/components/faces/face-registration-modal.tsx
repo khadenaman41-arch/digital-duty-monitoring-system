@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, RotateCcw, ScanFace, Square, Trash2 } from "lucide-react";
+import { CheckCircle2, Loader2, RotateCcw, ScanFace, Square, SwitchCamera, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AlertBanner } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/modal";
@@ -19,7 +19,19 @@ import {
 } from "@/lib/faces-api";
 
 const TARGET_SAMPLES = 5;
-const FRAME_INTERVAL_MS = 280;
+const FRAME_INTERVAL_MS = 200;
+const MAX_FRAME_WIDTH = 480;
+const JPEG_QUALITY = 0.65;
+
+function vibrate(pattern: number | number[]) {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore unsupported devices
+  }
+}
 
 export function FaceRegistrationModal({
   employeePk,
@@ -40,9 +52,13 @@ export function FaceRegistrationModal({
   const streamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const sendTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
   const closedRef = useRef(false);
+  const lastSampleCountRef = useRef(0);
+  const facingModeRef = useRef<"user" | "environment">("user");
 
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [statusInfo, setStatusInfo] = useState<FaceStatusResponse | null>(null);
   const [consent, setConsent] = useState(false);
   const [confirmReregister, setConfirmReregister] = useState(false);
@@ -61,6 +77,10 @@ export function FaceRegistrationModal({
   const stopSession = useCallback(() => {
     closedRef.current = true;
     inFlightRef.current = false;
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     if (sendTimerRef.current) {
       clearInterval(sendTimerRef.current);
       sendTimerRef.current = null;
@@ -90,6 +110,7 @@ export function FaceRegistrationModal({
       setError(null);
       setBox(null);
       setSamplesCount(0);
+      lastSampleCountRef.current = 0;
       setPoseCounts({ left: 0, center: 0, right: 0 });
       setQualityScore(null);
       setStatusInfo(null);
@@ -98,6 +119,8 @@ export function FaceRegistrationModal({
       return;
     }
     closedRef.current = false;
+    // Warm up backend (helps if Render free tier is waking up)
+    fetch("/api/v1/health", { cache: "no-store" }).catch(() => {});
     getFaceStatus(employeePk)
       .then(setStatusInfo)
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load status."));
@@ -114,15 +137,20 @@ export function FaceRegistrationModal({
       canvasRef.current = document.createElement("canvas");
     }
     const canvas = canvasRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const scale = video.videoWidth > MAX_FRAME_WIDTH ? MAX_FRAME_WIDTH / video.videoWidth : 1;
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
     ctx.save();
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
+    if (facingModeRef.current === "user") {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     ctx.restore();
+
     inFlightRef.current = true;
     canvas.toBlob(
       (blob) => {
@@ -137,18 +165,23 @@ export function FaceRegistrationModal({
         }
       },
       "image/jpeg",
-      0.85
+      JPEG_QUALITY
     );
   }, []);
 
-  async function startLiveRegistration() {
+  async function startLiveRegistration(overrideFacing?: "user" | "environment") {
     if (!employeePk) return;
     if (!consent) {
       setError("Confirm employee biometric consent before opening the camera.");
       return;
     }
+    const desiredFacing = overrideFacing ?? facingModeRef.current;
+    facingModeRef.current = desiredFacing;
+    setFacingMode(desiredFacing);
+
     stopSession();
     closedRef.current = false;
+    lastSampleCountRef.current = 0;
     setError(null);
     setDone(false);
     setBox(null);
@@ -156,7 +189,7 @@ export function FaceRegistrationModal({
     setPoseCounts({ left: 0, center: 0, right: 0 });
     setQualityScore(null);
     setLiveState("info");
-    setMessage("Requesting secure live session...");
+    setMessage("Connecting secure live face scanner...");
     setScanning(true);
 
     try {
@@ -167,7 +200,7 @@ export function FaceRegistrationModal({
       });
 
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { facingMode: desiredFacing, width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false,
       });
       if (closedRef.current) {
@@ -188,7 +221,7 @@ export function FaceRegistrationModal({
           ws.close();
           return;
         }
-        setMessage("Connected — look straight at the camera.");
+        setMessage("Fit your face inside the oval — keep still.");
         sendTimerRef.current = setInterval(sendCurrentFrame, FRAME_INTERVAL_MS);
       };
 
@@ -203,6 +236,10 @@ export function FaceRegistrationModal({
         setLiveState(data.state);
         setBox(data.box ?? null);
         if (typeof data.samples_collected === "number") {
+          if (data.samples_collected > lastSampleCountRef.current && data.samples_collected < TARGET_SAMPLES) {
+            vibrate(30);
+          }
+          lastSampleCountRef.current = data.samples_collected;
           setSamplesCount(data.samples_collected);
         }
         if (data.pose_counts) {
@@ -217,14 +254,29 @@ export function FaceRegistrationModal({
         if (data.done) {
           if (data.state === "ok") {
             setDone(true);
+            setSamplesCount(TARGET_SAMPLES);
+            vibrate([60, 40, 100]);
             notify({
               tone: "success",
               title: "Face registered automatically",
               description: data.message || "Saved 5 encrypted face samples.",
             });
-            stopSession();
+            if (sendTimerRef.current) {
+              clearInterval(sendTimerRef.current);
+              sendTimerRef.current = null;
+            }
+            if (wsRef.current) {
+              try {
+                wsRef.current.close();
+              } catch {}
+              wsRef.current = null;
+            }
+            setScanning(false);
             onUpdated();
-            onClose();
+            closeTimerRef.current = setTimeout(() => {
+              stopSession();
+              onClose();
+            }, 650);
           } else {
             setError(data.error || data.message || "Live registration failed.");
             stopSession();
@@ -234,7 +286,7 @@ export function FaceRegistrationModal({
 
       ws.onerror = () => {
         if (closedRef.current) return;
-        setError("Live face server connection failed. Make sure the backend is running.");
+        setError("Live face server connection failed. Please retry in a few seconds.");
         setLiveState("error");
         stopSession();
       };
@@ -253,6 +305,16 @@ export function FaceRegistrationModal({
       setError(err instanceof Error ? err.message : "Could not start live face registration.");
       setLiveState("error");
       stopSession();
+    }
+  }
+
+  function handleFlipCamera() {
+    const next: "user" | "environment" = facingMode === "user" ? "environment" : "user";
+    if (scanning) {
+      void startLiveRegistration(next);
+    } else {
+      facingModeRef.current = next;
+      setFacingMode(next);
     }
   }
 
@@ -279,7 +341,7 @@ export function FaceRegistrationModal({
   }
 
   const alreadyRegistered = Boolean(statusInfo && statusInfo.active_samples > 0);
-  const progressPct = Math.round((samplesCount / TARGET_SAMPLES) * 100);
+  const progressPct = done ? 100 : Math.round((samplesCount / TARGET_SAMPLES) * 100);
   const boxLabel =
     qualityScore !== null && samplesCount < TARGET_SAMPLES
       ? `${samplesCount}/${TARGET_SAMPLES} • Q:${qualityScore.toFixed(0)}`
@@ -290,7 +352,7 @@ export function FaceRegistrationModal({
       <Modal
         open={Boolean(employeePk)}
         title={`Live Face Registration — ${employeeName} (${employeeCode})`}
-        description="Hands-free WebSocket scan: auto-captures 5 varied poses (left, center, right) with live quality & duplicate checks, then stores Fernet-encrypted embeddings."
+        description="Phone Face-ID style scan: auto-captures 5 varied poses (left, center, right) with fast compressed frames & Fernet encryption."
         onClose={() => {
           stopSession();
           onClose();
@@ -360,7 +422,7 @@ export function FaceRegistrationModal({
             </div>
             <Badge
               tone={
-                liveState === "ok"
+                done || liveState === "ok"
                   ? "success"
                   : liveState === "error"
                   ? "danger"
@@ -373,31 +435,31 @@ export function FaceRegistrationModal({
             </Badge>
           </div>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-            <div
-              className="h-full rounded-full bg-emerald-600 transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-
           <div className="flex flex-wrap gap-2 text-xs">
             <Badge tone={poseCounts.left > 0 ? "success" : "info"}>Left {poseCounts.left}/2</Badge>
             <Badge tone={poseCounts.center > 0 ? "success" : "info"}>Center {poseCounts.center}/2</Badge>
             <Badge tone={poseCounts.right > 0 ? "success" : "info"}>Right {poseCounts.right}/2</Badge>
           </div>
 
-          <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-inner">
             <video
               ref={videoRef}
               playsInline
               muted
-              className="aspect-video w-full -scale-x-100 object-cover"
+              className={`aspect-video w-full object-cover ${facingMode === "user" ? "-scale-x-100" : ""}`}
             />
-            <LiveFaceOverlay box={box} state={liveState} label={scanning ? boxLabel : undefined} mirrored={false} />
+            <LiveFaceOverlay
+              box={box}
+              state={liveState}
+              label={scanning ? boxLabel : undefined}
+              mirrored={false}
+              progressPct={progressPct}
+              done={done}
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!scanning ? (
+            {!scanning && !done ? (
               <Button
                 variant="primary"
                 onClick={() => void startLiveRegistration()}
@@ -413,11 +475,17 @@ export function FaceRegistrationModal({
                   </>
                 )}
               </Button>
-            ) : (
+            ) : scanning ? (
               <Button variant="secondary" onClick={stopSession}>
                 <Square className="h-4 w-4" aria-hidden="true" /> Stop Camera
               </Button>
-            )}
+            ) : null}
+
+            <Button variant="secondary" onClick={handleFlipCamera} disabled={done}>
+              <SwitchCamera className="h-4 w-4" aria-hidden="true" />
+              {facingMode === "user" ? "Back Camera" : "Front Camera"}
+            </Button>
+
             <Button
               variant="secondary"
               className="ml-auto"
