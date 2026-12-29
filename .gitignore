@@ -41,10 +41,11 @@ storage/face_samples/*
 storage/reports/*
 !storage/reports/.gitkeep
 
-# Keys & models
+# Keys, models & local helper binaries
 *.key
 *.pem
 *.onnx
+tools/
 
 # OS / Editor
 .DS_Store
