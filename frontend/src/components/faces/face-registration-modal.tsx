@@ -352,7 +352,7 @@ export function FaceRegistrationModal({
       <Modal
         open={Boolean(employeePk)}
         title={`Live Face Registration — ${employeeName} (${employeeCode})`}
-        description="Phone Face-ID style scan: auto-captures 5 varied poses (left, center, right) with fast compressed frames & Fernet encryption."
+        description="Fast Phone Face-ID style scan: look straight at the camera to auto-capture 5 quality samples with Fernet encryption (no head rotation needed)."
         onClose={() => {
           stopSession();
           onClose();
@@ -436,9 +436,10 @@ export function FaceRegistrationModal({
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
-            <Badge tone={poseCounts.left > 0 ? "success" : "info"}>Left {poseCounts.left}/2</Badge>
-            <Badge tone={poseCounts.center > 0 ? "success" : "info"}>Center {poseCounts.center}/2</Badge>
-            <Badge tone={poseCounts.right > 0 ? "success" : "info"}>Right {poseCounts.right}/2</Badge>
+            <Badge tone={samplesCount >= 1 ? "success" : "info"}>Samples {samplesCount}/{TARGET_SAMPLES}</Badge>
+            {poseCounts.left > 0 && <Badge tone="success">Left {poseCounts.left}</Badge>}
+            {poseCounts.right > 0 && <Badge tone="success">Right {poseCounts.right}</Badge>}
+            {qualityScore !== null && <Badge tone="navy">Quality {qualityScore.toFixed(0)}</Badge>}
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-inner">

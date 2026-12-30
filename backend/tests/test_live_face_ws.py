@@ -23,6 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 os.environ["JWT_SECRET_KEY"] = "live-ws-isolated-test-secret-key-not-used-in-prod-1234567890"
 os.environ["BIOMETRIC_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
+os.environ["FACE_REQUIRE_HEAD_TURN"] = "true"
 
 from app.core.config import get_settings
 
@@ -398,6 +399,59 @@ class LiveFaceWebSocketIntegrationTest(unittest.TestCase):
 
         with self.Session() as db:
             self.assertIsNone(db.scalar(select(Attendance).where(Attendance.employee_id == self.emp1_pk)))
+
+    def test_ws_smooth_no_rotation_registration_and_attendance(self) -> None:
+        emb_bob = _norm_vec([0.0, 0.0, 1.0, 0.0])
+
+        def fake_straight(_bytes):
+            return np.zeros((240, 320, 3), dtype=np.uint8), {
+                "face_count": 1,
+                "box": {"x": 50, "y": 50, "w": 140, "h": 160, "frame_w": 320, "frame_h": 240},
+                "face": _fake_face(0.0),
+                "confidence": 0.96,
+                "quality_issue": None,
+                "quality_score": 91.0,
+            }
+
+        reg_ticket = self.client.post(
+            "/api/v1/faces/live-ticket",
+            json={"employee_pk": self.emp2_pk, "consent_confirmed": True, "confirm_reregister": False},
+        ).json()
+
+        with (
+            patch.object(get_settings(), "face_require_head_turn", False),
+            patch.object(face_ws, "_process_frame_bytes", side_effect=fake_straight),
+            patch.object(face_engine, "extract_embedding_from_face", return_value=emb_bob),
+            patch.object(face_engine, "cosine_similarity", side_effect=_fake_cosine),
+            patch.object(face_ws, "MIN_CAPTURE_GAP_SECONDS", 0.0),
+        ):
+            with self.client.websocket_connect(f"{reg_ticket['ws_path']}?ticket={reg_ticket['ticket']}") as ws:
+                msg = ws.receive_json()
+                self.assertIsNone(msg["challenge_direction"])
+                while not msg.get("done"):
+                    ws.send_bytes(b"fake-jpeg")
+                    msg = ws.receive_json()
+            self.assertEqual(msg["state"], "ok")
+            self.assertEqual(msg["samples_collected"], 5)
+
+            att_ticket = self.client.post(
+                "/api/v1/attendance/live-ticket",
+                json={"employee_pk": self.emp2_pk, "status": "present"},
+            ).json()
+            with self.client.websocket_connect(f"{att_ticket['ws_path']}?ticket={att_ticket['ticket']}") as ws:
+                msg = ws.receive_json()
+                self.assertIsNone(msg["challenge_direction"])
+                while not msg.get("done"):
+                    ws.send_bytes(b"fake-jpeg")
+                    msg = ws.receive_json()
+            self.assertEqual(msg["state"], "ok")
+            self.assertEqual(msg["match_votes"], 3)
+
+        with self.Session() as db:
+            att = db.scalar(select(Attendance).where(Attendance.employee_id == self.emp2_pk))
+            self.assertIsNotNone(att)
+            self.assertTrue(att.face_verified)
+            self.assertFalse(att.liveness_verified)
 
 
 if __name__ == "__main__":

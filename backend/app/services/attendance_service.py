@@ -204,6 +204,7 @@ def save_verified_attendance(
     target_status: str,
     reason: str,
     attendance_date: date | None = None,
+    liveness_verified: bool = True,
 ) -> Attendance:
     """Persist a verified attendance record with immutable audit & activity logs."""
     now = datetime.now(timezone.utc)
@@ -216,7 +217,7 @@ def save_verified_attendance(
         marked_at=now,
         status=target_status,
         face_verified=True,
-        liveness_verified=True,
+        liveness_verified=liveness_verified,
         is_offline_synced=False,
     )
     db.add(record)

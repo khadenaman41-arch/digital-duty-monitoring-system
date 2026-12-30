@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     biometric_encryption_key: str = ""
     face_match_threshold: float = 0.363
     face_match_margin: float = 0.05
+    face_require_head_turn: bool = False
 
     @property
     def resolved_model_dir(self) -> Path:

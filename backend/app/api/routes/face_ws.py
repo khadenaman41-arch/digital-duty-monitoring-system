@@ -297,6 +297,8 @@ async def ws_live_register(websocket: WebSocket) -> None:
 
         settings = get_settings()
         threshold = settings.face_match_threshold
+        require_head_turn = settings.face_require_head_turn
+        active_direction = direction if require_head_turn else None
         challenge = face_engine.LiveTurnChallenge(direction, required_samples=2)
         pose_counts: dict[str, int] = {"left": 0, "center": 0, "right": 0}
         captured_embeddings: list[Any] = []
@@ -308,13 +310,17 @@ async def ws_live_register(websocket: WebSocket) -> None:
             websocket,
             {
                 "state": "info",
-                "phase": challenge.phase,
+                "phase": challenge.phase if require_head_turn else "capture",
                 "box": None,
-                "message": challenge.instruction,
+                "message": (
+                    challenge.instruction
+                    if require_head_turn
+                    else "Look straight at the camera — auto-capturing 5 face samples."
+                ),
                 "samples_collected": 0,
                 "target_samples": TARGET_REG_SAMPLES,
                 "pose_counts": pose_counts,
-                "challenge_direction": direction,
+                "challenge_direction": active_direction,
                 "done": False,
             },
         )
@@ -434,7 +440,7 @@ async def ws_live_register(websocket: WebSocket) -> None:
                 )
                 continue
 
-            if not challenge.complete:
+            if require_head_turn and not challenge.complete:
                 challenge.observe(face)
                 if not challenge.complete:
                     await _send_json_safe(
@@ -448,15 +454,15 @@ async def ws_live_register(websocket: WebSocket) -> None:
                             "samples_collected": len(captured_embeddings),
                             "target_samples": TARGET_REG_SAMPLES,
                             "pose_counts": pose_counts,
-                            "challenge_direction": direction,
+                            "challenge_direction": active_direction,
                             "done": False,
                         },
                     )
                     continue
 
-            # Liveness complete -> auto-capture 5 varied poses (left, center, right)
+            # Auto-capture 5 quality samples (varied poses when head-turn mode is enabled, smooth straight-on otherwise)
             now_mono = time.monotonic()
-            pose = face_engine.face_pose_category(face, challenge.baseline)
+            pose = face_engine.face_pose_category(face, challenge.baseline) if require_head_turn else "center"
             if pose is None:
                 await _send_json_safe(
                     websocket,
@@ -469,13 +475,13 @@ async def ws_live_register(websocket: WebSocket) -> None:
                         "samples_collected": len(captured_embeddings),
                         "target_samples": TARGET_REG_SAMPLES,
                         "pose_counts": pose_counts,
-                        "challenge_direction": direction,
+                        "challenge_direction": active_direction,
                         "done": False,
                     },
                 )
                 continue
 
-            if pose_counts[pose] >= MAX_PER_POSE:
+            if require_head_turn and pose_counts[pose] >= MAX_PER_POSE:
                 needed_pose = min(pose_counts, key=lambda k: pose_counts[k])
                 pose_hint = (
                     "Look straight at the camera"
@@ -493,7 +499,7 @@ async def ws_live_register(websocket: WebSocket) -> None:
                         "samples_collected": len(captured_embeddings),
                         "target_samples": TARGET_REG_SAMPLES,
                         "pose_counts": pose_counts,
-                        "challenge_direction": direction,
+                        "challenge_direction": active_direction,
                         "done": False,
                     },
                 )
@@ -763,6 +769,8 @@ async def ws_live_attendance(websocket: WebSocket) -> None:
         settings = get_settings()
         threshold = settings.face_match_threshold
         margin = settings.face_match_margin
+        require_head_turn = settings.face_require_head_turn
+        active_direction = direction if require_head_turn else None
         challenge = face_engine.LiveTurnChallenge(direction, required_samples=2)
         vote_window = face_engine.MatchVoteWindow(
             window_size=VOTE_WINDOW_SIZE,
@@ -774,13 +782,17 @@ async def ws_live_attendance(websocket: WebSocket) -> None:
             websocket,
             {
                 "state": "info",
-                "phase": challenge.phase,
+                "phase": challenge.phase if require_head_turn else "verify",
                 "box": None,
-                "message": challenge.instruction,
+                "message": (
+                    challenge.instruction
+                    if require_head_turn
+                    else "Look straight at the camera to verify your face."
+                ),
                 "match_votes": 0,
                 "required_votes": VOTE_REQUIRED_MATCHES,
                 "similarity_score": None,
-                "challenge_direction": direction,
+                "challenge_direction": active_direction,
                 "done": False,
             },
         )
@@ -909,7 +921,7 @@ async def ws_live_attendance(websocket: WebSocket) -> None:
                 )
                 continue
 
-            if not challenge.complete:
+            if require_head_turn and not challenge.complete:
                 challenge.observe(face)
                 if not challenge.complete:
                     await _send_json_safe(
@@ -922,7 +934,7 @@ async def ws_live_attendance(websocket: WebSocket) -> None:
                             "match_votes": 0,
                             "required_votes": VOTE_REQUIRED_MATCHES,
                             "similarity_score": None,
-                            "challenge_direction": direction,
+                            "challenge_direction": active_direction,
                             "done": False,
                         },
                     )
@@ -1039,8 +1051,13 @@ async def ws_live_attendance(websocket: WebSocket) -> None:
                 gi_id=gi.id,
                 dept_id=dept.id,
                 target_status=target_status,
-                reason="Live WebSocket verification: SFace match (3/5 vote), duplicate check, and randomized head-turn liveness.",
+                reason=(
+                    "Live WebSocket verification: SFace match (3/5 vote), duplicate check, and randomized head-turn liveness."
+                    if require_head_turn
+                    else "Live WebSocket verification: fast straight-on SFace match (3/5 vote) and duplicate check."
+                ),
                 attendance_date=today,
+                liveness_verified=require_head_turn,
             )
 
             await _send_json_safe(

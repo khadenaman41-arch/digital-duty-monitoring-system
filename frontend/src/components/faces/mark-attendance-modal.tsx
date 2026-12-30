@@ -293,7 +293,7 @@ export function MarkAttendanceModal({
           status: targetStatusRef.current,
         });
         if (cancelledRef.current) return;
-        setDirection(ticket.challenge_direction);
+        setDirection(null);
 
         const ws = new WebSocket(buildFaceWsUrl(ticket.ws_path, ticket.ticket));
         wsRef.current = ws;
@@ -321,7 +321,7 @@ export function MarkAttendanceModal({
           if (typeof data.match_votes === "number") setVotes(data.match_votes);
           if (typeof data.required_votes === "number") setRequiredVotes(data.required_votes);
           if (data.similarity_score !== undefined) setScore(data.similarity_score);
-          if (data.challenge_direction) setDirection(data.challenge_direction);
+          setDirection(data.challenge_direction ?? null);
           if (data.message) setMessage(data.message);
 
           if (data.done) {
@@ -421,7 +421,7 @@ export function MarkAttendanceModal({
     done
       ? 100
       : phase === "verify" || phase === "ambiguous"
-      ? Math.min(95, 65 + Math.round((votes / requiredVotes) * 30))
+      ? Math.min(95, Math.round((votes / requiredVotes) * 95))
       : phase === "return"
       ? 55
       : phase === "turn"
@@ -446,7 +446,7 @@ export function MarkAttendanceModal({
       description={
         offlineMode
           ? "Offline queue mode: frames will be verified server-side when back online."
-          : "Phone Face-ID style verification: fast compressed scan, randomized head-turn liveness, and 3/5 match confirmation."
+          : "Fast Phone Face-ID style scan: look straight at the camera for instant 3/5 frame verification (no head rotation needed)."
       }
       onClose={() => {
         stopSession();
@@ -467,7 +467,7 @@ export function MarkAttendanceModal({
             <span>{message}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            {direction && !done && <Badge tone="navy">Turn {direction.toUpperCase()}</Badge>}
+            {phase === "turn" && direction && !done && <Badge tone="navy">Turn {direction.toUpperCase()}</Badge>}
             <Badge
               tone={
                 done || liveState === "ok"
