@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Pencil, Plus, Power } from "lucide-react";
+import { OfficerDetailModal, OfficerNameButton, type OfficerDetailData } from "@/components/officers/officer-detail-modal";
 import { PasswordInput } from "@/components/password-input";
 import { DataTable, Pagination, SearchInput, type TableColumn } from "@/components/ui/data-table";
 import { AlertBanner } from "@/components/ui/feedback";
@@ -36,6 +37,7 @@ export default function ZiGisPage() {
   const [credPassword, setCredPassword] = useState("");
   const [credError, setCredError] = useState<string | null>(null);
   const [credSaving, setCredSaving] = useState(false);
+  const [selectedOfficer, setSelectedOfficer] = useState<OfficerDetailData | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -184,7 +186,30 @@ export default function ZiGisPage() {
 
   const columns: TableColumn<ZiGiItem>[] = [
     { key: "code", header: "GI Code", render: (g) => <Badge tone="navy">{g.gi_code}</Badge> },
-    { key: "name", header: "Name", render: (g) => <span className="font-medium text-slate-900">{g.full_name}</span> },
+    {
+      key: "name",
+      header: "Name",
+      render: (g) => (
+        <OfficerNameButton
+          name={g.full_name}
+          onClick={() =>
+            setSelectedOfficer({
+              role: "gi",
+              code: g.gi_code,
+              fullName: g.full_name,
+              loginId: g.login_id ?? null,
+              contactNumber: g.contact_number,
+              isActive: g.is_active,
+              assignedPoints: g.assigned_points,
+              employeeCount: g.employee_count,
+              presentToday: g.present_today,
+              absentToday: g.absent_today,
+              halfDayToday: g.half_day_today,
+            })
+          }
+        />
+      ),
+    },
     {
       key: "login",
       header: "Login ID",
@@ -401,6 +426,8 @@ export default function ZiGisPage() {
           </div>
         </form>
       </Modal>
+
+      <OfficerDetailModal officer={selectedOfficer} onClose={() => setSelectedOfficer(null)} />
     </ZiPortalShell>
   );
 }

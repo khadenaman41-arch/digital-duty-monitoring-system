@@ -16,6 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { OfficerDetailModal, OfficerNameButton, type OfficerDetailData } from "@/components/officers/officer-detail-modal";
 import { useAppPreferences } from "@/components/providers/app-preferences";
 import { DataTable, type TableColumn } from "@/components/ui/data-table";
 import { AlertBanner, PageLoader } from "@/components/ui/feedback";
@@ -60,6 +61,7 @@ export function ChartsDashboard() {
   const [data, setData] = useState<ChartsPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedOfficer, setSelectedOfficer] = useState<OfficerDetailData | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/charts/dashboard", { credentials: "include", cache: "no-store" })
@@ -77,7 +79,29 @@ export function ChartsDashboard() {
 
   const giCols: TableColumn<ChartsPayload["gi_performance"][number]>[] = [
     { key: "code", header: "GI", render: (g) => <Badge tone="navy">{g.gi_code}</Badge> },
-    { key: "name", header: "Name", render: (g) => <span className="font-medium text-slate-900">{g.gi_name}</span> },
+    {
+      key: "name",
+      header: "Name",
+      render: (g) => (
+        <OfficerNameButton
+          name={g.gi_name}
+          onClick={() =>
+            setSelectedOfficer({
+              role: "gi",
+              code: g.gi_code,
+              fullName: g.gi_name,
+              ziName: g.zi_name,
+              assignedPoints: g.assigned_points ? [g.assigned_points] : [],
+              employeeCount: g.employee_count,
+              present7d: g.present_7d,
+              absent7d: g.absent_7d,
+              halfDay7d: g.half_day_7d,
+              reportsSubmitted: g.reports_submitted,
+            })
+          }
+        />
+      ),
+    },
     { key: "zi", header: "ZI", render: (g) => g.zi_name },
     { key: "pts", header: "Points", render: (g) => g.assigned_points },
     { key: "emp", header: "Employees", render: (g) => g.employee_count },
@@ -167,6 +191,8 @@ export function ChartsDashboard() {
         </div>
         <DataTable columns={giCols} rows={data.gi_performance} rowKey={(g) => g.gi_id} emptyMessage="No active GIs found." />
       </section>
+
+      <OfficerDetailModal officer={selectedOfficer} onClose={() => setSelectedOfficer(null)} />
     </div>
   );
 }

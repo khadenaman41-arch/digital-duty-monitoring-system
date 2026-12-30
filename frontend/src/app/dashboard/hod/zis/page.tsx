@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Pencil, Plus, Power } from "lucide-react";
 import { HodPortalShell } from "@/components/hod/hod-portal-shell";
+import { OfficerDetailModal, OfficerNameButton, type OfficerDetailData } from "@/components/officers/officer-detail-modal";
 import { PasswordInput } from "@/components/password-input";
 import { DataTable, Pagination, SearchInput, type TableColumn } from "@/components/ui/data-table";
 import { AlertBanner } from "@/components/ui/feedback";
@@ -46,6 +47,7 @@ export default function HodZisPage() {
   const [credPassword, setCredPassword] = useState("");
   const [credError, setCredError] = useState<string | null>(null);
   const [credSaving, setCredSaving] = useState(false);
+  const [selectedOfficer, setSelectedOfficer] = useState<OfficerDetailData | null>(null);
 
   // Debounce search so typing never spams the backend
   useEffect(() => {
@@ -215,7 +217,29 @@ export default function HodZisPage() {
 
   const columns: TableColumn<ZiItem>[] = [
     { key: "code", header: "Code", render: (z) => <Badge tone="navy">{z.zi_code}</Badge> },
-    { key: "name", header: "Full Name", render: (z) => <span className="font-medium text-slate-900">{z.full_name}</span> },
+    {
+      key: "name",
+      header: "Full Name",
+      render: (z) => (
+        <OfficerNameButton
+          name={z.full_name}
+          onClick={() =>
+            setSelectedOfficer({
+              role: "zi",
+              code: z.zi_code,
+              fullName: z.full_name,
+              departmentName: z.department_name,
+              zoneName: z.zone_name,
+              loginId: z.login_id ?? null,
+              contactNumber: z.contact_number,
+              isActive: z.is_active,
+              assignedPoints: z.assigned_points,
+              assignedGis: z.assigned_gis,
+            })
+          }
+        />
+      ),
+    },
     { key: "dept", header: "Department", render: (z) => z.department_name },
     { key: "zone", header: "Zone", render: (z) => z.zone_name || "—" },
     {
@@ -451,6 +475,8 @@ export default function HodZisPage() {
           </div>
         </form>
       </Modal>
+
+      <OfficerDetailModal officer={selectedOfficer} onClose={() => setSelectedOfficer(null)} />
     </HodPortalShell>
   );
 }

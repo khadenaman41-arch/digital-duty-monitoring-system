@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeftRight, Pencil, Plus } from "lucide-react";
 import { HodPortalShell } from "@/components/hod/hod-portal-shell";
+import { OfficerDetailModal, OfficerNameButton, type OfficerDetailData } from "@/components/officers/officer-detail-modal";
 import { DataTable, Pagination, SearchInput, type TableColumn } from "@/components/ui/data-table";
 import { AlertBanner } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/modal";
@@ -43,6 +44,7 @@ export default function HodPointsPage() {
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [selectedOfficer, setSelectedOfficer] = useState<OfficerDetailData | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [allocPoint, setAllocPoint] = useState<PointItem | null>(null);
@@ -161,8 +163,62 @@ export default function HodPointsPage() {
   const columns: TableColumn<PointItem>[] = [
     { key: "code", header: "Point ID", render: (p) => <Badge tone="navy">{p.point_code}</Badge> },
     { key: "name", header: "Point Name", render: (p) => <span className="font-medium text-slate-900">{p.point_name}</span> },
-    { key: "zi", header: "Assigned ZI", render: (p) => p.zi_name || "Unassigned" },
-    { key: "gi", header: "Assigned GI", render: (p) => p.gi_name || "Unassigned" },
+    {
+      key: "zi",
+      header: "Assigned ZI",
+      render: (p) => {
+        if (!p.zi_name) return "Unassigned";
+        const matchZi = zis.find((z) => z.id === p.zi_id);
+        if (!matchZi) return p.zi_name;
+        return (
+          <OfficerNameButton
+            name={p.zi_name}
+            onClick={() =>
+              setSelectedOfficer({
+                role: "zi",
+                code: matchZi.zi_code,
+                fullName: matchZi.full_name,
+                departmentName: matchZi.department_name,
+                zoneName: matchZi.zone_name,
+                loginId: matchZi.login_id ?? null,
+                contactNumber: matchZi.contact_number,
+                isActive: matchZi.is_active,
+                assignedPoints: matchZi.assigned_points,
+                assignedGis: matchZi.assigned_gis,
+              })
+            }
+          />
+        );
+      },
+    },
+    {
+      key: "gi",
+      header: "Assigned GI",
+      render: (p) => {
+        if (!p.gi_name) return "Unassigned";
+        const matchGi = gis.find((g) => g.id === p.gi_id);
+        if (!matchGi) return p.gi_name;
+        return (
+          <OfficerNameButton
+            name={p.gi_name}
+            onClick={() =>
+              setSelectedOfficer({
+                role: "gi",
+                code: matchGi.gi_code,
+                fullName: matchGi.full_name,
+                departmentName: matchGi.department_name,
+                ziName: matchGi.zi_name,
+                loginId: matchGi.login_id ?? null,
+                contactNumber: matchGi.contact_number,
+                isActive: matchGi.is_active,
+                assignedPoints: matchGi.assigned_points,
+                employeeCount: matchGi.employee_count,
+              })
+            }
+          />
+        );
+      },
+    },
     { key: "coords", header: "Coordinates", render: (p) => p.latitude != null && p.longitude != null ? <span className="font-mono text-xs">{p.latitude.toFixed(4)}, {p.longitude.toFixed(4)}</span> : <span className="text-xs text-slate-400">Not configured</span> },
     { key: "emp", header: "Employees", render: (p) => p.employee_count },
     {
@@ -254,6 +310,8 @@ export default function HodPointsPage() {
           </div>
         </form>
       </Modal>
+
+      <OfficerDetailModal officer={selectedOfficer} onClose={() => setSelectedOfficer(null)} />
     </HodPortalShell>
   );
 }

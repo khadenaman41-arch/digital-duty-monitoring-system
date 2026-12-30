@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Compass, Lock, Pencil } from "lucide-react";
 import type { MapPointItem, MapViewerRole } from "@/components/map/leaflet-map-canvas";
+import { OfficerDetailModal, OfficerNameButton, type OfficerDetailData } from "@/components/officers/officer-detail-modal";
 import { DataTable, FilterSelect, SearchInput, type TableColumn } from "@/components/ui/data-table";
 import { AlertBanner, PageLoader } from "@/components/ui/feedback";
 import { Modal } from "@/components/ui/modal";
@@ -35,6 +36,7 @@ export function PointsMapWorkspace({ role = "hod" }: { role?: MapViewerRole }) {
 
   const [editing, setEditing] = useState<MapPointItem | null>(null);
   const [streetViewPoint, setStreetViewPoint] = useState<MapPointItem | null>(null);
+  const [selectedOfficer, setSelectedOfficer] = useState<OfficerDetailData | null>(null);
   const [address, setAddress] = useState("");
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
@@ -148,20 +150,50 @@ export function PointsMapWorkspace({ role = "hod" }: { role?: MapViewerRole }) {
     {
       key: "zi",
       header: "ZI",
-      render: (p) => (
-        <span className="text-sm text-slate-700">
-          {formatOfficerLabel(p.zi_login_id, p.zi_code, p.zi_name)}
-        </span>
-      ),
+      render: (p) => {
+        const label = formatOfficerLabel(p.zi_login_id, p.zi_code, p.zi_name);
+        if (label === "Unassigned") return <span className="text-sm text-slate-400">Unassigned</span>;
+        return (
+          <OfficerNameButton
+            name={label}
+            onClick={() =>
+              setSelectedOfficer({
+                role: "zi",
+                code: p.zi_code || p.zi_login_id || "ZI",
+                fullName: p.zi_name || label,
+                departmentName: p.department_name,
+                zoneName: p.zone_name,
+                loginId: p.zi_login_id ?? null,
+              })
+            }
+          />
+        );
+      },
     },
     {
       key: "gi",
       header: "GI",
-      render: (p) => (
-        <span className="text-sm text-slate-700">
-          {formatOfficerLabel(p.gi_login_id, p.gi_code, p.gi_name)}
-        </span>
-      ),
+      render: (p) => {
+        const label = formatOfficerLabel(p.gi_login_id, p.gi_code, p.gi_name);
+        if (label === "Unassigned") return <span className="text-sm text-slate-400">Unassigned</span>;
+        return (
+          <OfficerNameButton
+            name={label}
+            onClick={() =>
+              setSelectedOfficer({
+                role: "gi",
+                code: p.gi_code || p.gi_login_id || "GI",
+                fullName: p.gi_name || label,
+                departmentName: p.department_name,
+                ziName: p.zi_name,
+                loginId: p.gi_login_id ?? null,
+                assignedPoints: [p.point_code],
+                employeeCount: p.employee_count,
+              })
+            }
+          />
+        );
+      },
     },
     ...(role !== "hod"
       ? [
@@ -295,6 +327,8 @@ export function PointsMapWorkspace({ role = "hod" }: { role?: MapViewerRole }) {
           </div>
         </form>
       </Modal>
+
+      <OfficerDetailModal officer={selectedOfficer} onClose={() => setSelectedOfficer(null)} />
     </div>
   );
 }

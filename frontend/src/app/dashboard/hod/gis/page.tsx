@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Pencil, Plus, Power } from "lucide-react";
 import { HodPortalShell } from "@/components/hod/hod-portal-shell";
+import { OfficerDetailModal, OfficerNameButton, type OfficerDetailData } from "@/components/officers/officer-detail-modal";
 import { PasswordInput } from "@/components/password-input";
 import { DataTable, Pagination, SearchInput, type TableColumn } from "@/components/ui/data-table";
 import { AlertBanner } from "@/components/ui/feedback";
@@ -49,6 +50,7 @@ export default function HodGisPage() {
   const [credPassword, setCredPassword] = useState("");
   const [credError, setCredError] = useState<string | null>(null);
   const [credSaving, setCredSaving] = useState(false);
+  const [selectedOfficer, setSelectedOfficer] = useState<OfficerDetailData | null>(null);
 
   // Debounce search so typing never spams the backend
   useEffect(() => {
@@ -219,8 +221,57 @@ export default function HodGisPage() {
 
   const columns: TableColumn<GiItem>[] = [
     { key: "code", header: "Code", render: (g) => <Badge tone="navy">{g.gi_code}</Badge> },
-    { key: "name", header: "Full Name", render: (g) => <span className="font-medium text-slate-900">{g.full_name}</span> },
-    { key: "zi", header: "Assigned ZI", render: (g) => g.zi_name || "Unassigned" },
+    {
+      key: "name",
+      header: "Full Name",
+      render: (g) => (
+        <OfficerNameButton
+          name={g.full_name}
+          onClick={() =>
+            setSelectedOfficer({
+              role: "gi",
+              code: g.gi_code,
+              fullName: g.full_name,
+              departmentName: g.department_name,
+              ziName: g.zi_name,
+              loginId: g.login_id ?? null,
+              contactNumber: g.contact_number,
+              isActive: g.is_active,
+              assignedPoints: g.assigned_points,
+              employeeCount: g.employee_count,
+            })
+          }
+        />
+      ),
+    },
+    {
+      key: "zi",
+      header: "Assigned ZI",
+      render: (g) => {
+        if (!g.zi_name) return "Unassigned";
+        const matchZi = zis.find((z) => z.id === g.zi_id);
+        if (!matchZi) return g.zi_name;
+        return (
+          <OfficerNameButton
+            name={g.zi_name}
+            onClick={() =>
+              setSelectedOfficer({
+                role: "zi",
+                code: matchZi.zi_code,
+                fullName: matchZi.full_name,
+                departmentName: matchZi.department_name,
+                zoneName: matchZi.zone_name,
+                loginId: matchZi.login_id ?? null,
+                contactNumber: matchZi.contact_number,
+                isActive: matchZi.is_active,
+                assignedPoints: matchZi.assigned_points,
+                assignedGis: matchZi.assigned_gis,
+              })
+            }
+          />
+        );
+      },
+    },
     { key: "pts", header: "Points", render: (g) => (g.assigned_points.length ? g.assigned_points.join(", ") : "—") },
     { key: "emp", header: "Employees", render: (g) => g.employee_count },
     {
@@ -462,6 +513,8 @@ export default function HodGisPage() {
           </div>
         </form>
       </Modal>
+
+      <OfficerDetailModal officer={selectedOfficer} onClose={() => setSelectedOfficer(null)} />
     </HodPortalShell>
   );
 }
