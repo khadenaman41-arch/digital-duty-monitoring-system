@@ -26,10 +26,12 @@ export function EmployeeDirectory({
   role,
   showMarkAbsent = false,
   showMarkAttendance = false,
+  hideActions = false,
 }: {
   role: "hod" | "zi" | "gi";
   showMarkAbsent?: boolean;
   showMarkAttendance?: boolean;
+  hideActions?: boolean;
 }) {
   const { notify } = useToast();
   const [filters, setFilters] = useState<DirectoryFilterOptions | null>(null);
@@ -335,46 +337,50 @@ export function EmployeeDirectory({
     { key: "assign", header: "ZI / GI / Point", render: (e) => `${e.zi_name || "—"} / ${e.gi_name || "—"} / ${e.point_code || "—"}` },
     { key: "face", header: "Face", render: (e) => <Badge tone={e.face_registration_status === "registered" ? "success" : "warning"}>{e.face_registration_status}</Badge> },
     { key: "status", header: "Status", render: (e) => <Badge tone={e.is_active ? "success" : "warning"}>{e.is_active ? "ACTIVE" : "INACTIVE"}</Badge> },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (e) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {showMarkAttendance && e.is_active && (
-            <Button
-              size="sm"
-              disabled={e.face_registration_status !== "registered"}
-              title={
-                e.face_registration_status !== "registered"
-                  ? "Scan & register employee face first before marking Present/Half Day"
-                  : "Verify live face to mark Present or Half Day"
-              }
-              onClick={() => setVerifyTarget(e)}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />{" "}
-              {e.face_registration_status === "registered" ? "Mark Attendance" : "Face Pending"}
-            </Button>
-          )}
-          <Button variant="secondary" size="sm" onClick={() => setFaceTarget(e)}>
-            <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Face
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => void openHistory(e)}>
-            <History className="h-3.5 w-3.5" aria-hidden="true" /> View
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => openEdit(e)}>
-            <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => void toggleActive(e)}>
-            <Power className="h-3.5 w-3.5" aria-hidden="true" /> {e.is_active ? "Disable" : "Enable"}
-          </Button>
-          {showMarkAbsent && e.is_active && (
-            <Button variant="danger" size="sm" onClick={() => setAbsentTarget(e)}>
-              <UserX className="h-3.5 w-3.5" aria-hidden="true" /> Absent
-            </Button>
-          )}
-        </div>
-      ),
-    },
+    ...(!hideActions
+      ? [
+          {
+            key: "actions",
+            header: "Actions",
+            render: (e: EmployeeDirectoryItem) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {showMarkAttendance && e.is_active && (
+                  <Button
+                    size="sm"
+                    disabled={e.face_registration_status !== "registered"}
+                    title={
+                      e.face_registration_status !== "registered"
+                        ? "Scan & register employee face first before marking Present/Half Day"
+                        : "Verify live face to mark Present or Half Day"
+                    }
+                    onClick={() => setVerifyTarget(e)}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                    {e.face_registration_status === "registered" ? "Mark Attendance" : "Face Pending"}
+                  </Button>
+                )}
+                <Button variant="secondary" size="sm" onClick={() => setFaceTarget(e)}>
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Face
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void openHistory(e)}>
+                  <History className="h-3.5 w-3.5" aria-hidden="true" /> View
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => openEdit(e)}>
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void toggleActive(e)}>
+                  <Power className="h-3.5 w-3.5" aria-hidden="true" /> {e.is_active ? "Disable" : "Enable"}
+                </Button>
+                {showMarkAbsent && e.is_active && (
+                  <Button variant="danger" size="sm" onClick={() => setAbsentTarget(e)}>
+                    <UserX className="h-3.5 w-3.5" aria-hidden="true" /> Absent
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
